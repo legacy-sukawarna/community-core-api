@@ -782,30 +782,28 @@ docker run -p 3001:3001 --env-file .env community-core-api
 
 ### VPS Deployment (Production)
 
-The backend is deployed on a VPS at `https://community-api.dokimos.my.id`.
+The backend is deployed on the OVH VPS at `https://community-api.dokimos.my.id`, in
+`/srv/stacks/community-api`, using `docker-compose.prod.yml`. Deploys are automatic: every push to
+`main` runs `.github/workflows/deploy.yml` (build image → push to GHCR → SSH → pull → restart).
 
-**Deployment steps:**
-1. SSH into the VPS
-2. Pull latest changes: `git pull origin main`
-3. Rebuild and restart the container:
-   ```bash
-   docker build -t community-core-api .
-   docker stop community-core-api || true
-   docker rm community-core-api || true
-   docker run -d --name community-core-api -p 3001:3001 --env-file .env community-core-api
-   ```
+Traffic reaches the container through a Cloudflare Tunnel (`cloudflared`, stack `/srv/stacks/edge`),
+which routes the domain to `http://community-api:3000` over the Docker network `edge`. There is no
+reverse proxy and no published port.
 
-**Or with Docker Compose** (if configured):
+**Manual redeploy on the server:**
 ```bash
-docker-compose down
-docker-compose up -d --build
+cd /srv/stacks/community-api
+docker compose -f docker-compose.prod.yml pull api
+docker compose -f docker-compose.prod.yml up -d api
 ```
 
 **When deploying, ensure:**
-1. All environment variables are set in `.env` on the VPS
+1. All environment variables are set in `.env` on the VPS, including `PORT=3000`
 2. Database migrations run before the app starts (handled in Dockerfile CMD)
 3. CORS origins in `src/main.ts` include your frontend domain(s)
-4. Reverse proxy (nginx/caddy) is configured to proxy to port 3001
+
+**Local development** uses the Supabase CLI (`supabase start`), never the production Supabase
+project. See README → "Local development".
 
 ---
 

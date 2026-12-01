@@ -1,0 +1,22 @@
+# Production on the OVH VPS (/srv/stacks/community-api). Web traffic arrives through the
+# Cloudflare Tunnel (stack /srv/stacks/edge): Cloudflare routes community-api.dokimos.my.id
+# to http://community-api:3000 over the shared external Docker network `edge`.
+# No ports are published. The database is Supabase (cloud), so there is no db service here.
+# Reads values from a server-only `.env` next to this file (PORT must be 3000).
+#
+# Local development does not use Docker Compose: see README, "Local development".
+name: community-api
+
+services:
+  api:
+    image: ghcr.io/legacy-sukawarna/community-core-api:latest
+    build: .
+    container_name: community-api
+    restart: unless-stopped
+    env_file: .env
+    networks:
+      - edge
+
+networks:
+  edge:
+    external: true

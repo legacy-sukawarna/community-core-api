@@ -60,27 +60,53 @@ prisma/
 
 - Node.js 20+
 - pnpm (required - do not use npm/yarn)
-- PostgreSQL database (or Supabase)
+- Docker (Docker Desktop or OrbStack)
+- [Supabase CLI](https://supabase.com/docs/guides/local-development/cli/getting-started) (`brew install supabase/tap/supabase`)
 
-### Installation
+### Local development
+
+Local development runs against a **local Supabase stack** (Postgres, Auth, Storage) started by the
+Supabase CLI. Never point a local `.env` at the production Supabase project: `prisma migrate dev`
+and `pnpm run seed` change whatever database `DATABASE_URL` points to.
 
 ```bash
 # Install dependencies
 pnpm install
 
-# Set up environment variables
+# Google sign-in for the local stack (one time): fill in a development OAuth client
+cp supabase/.env.example supabase/.env
+
+# Start local Supabase (Postgres on 54322, API on 54321, Studio on http://localhost:54323)
+supabase start
+
+# Set up environment variables, then fill them from `supabase status` (see below)
 cp .env.example .env
-# Edit .env with your configuration
 
-# Generate Prisma client
-npx prisma generate
-
-# Run database migrations
-npx prisma migrate dev
-
-# Seed database (optional)
+# Create the schema and seed data in the local database
+pnpm prisma migrate dev
 pnpm run seed
+
+# Run the API on http://localhost:3001 with hot reload
+pnpm run start:dev
+
+# Stop the stack when done (data is kept; `supabase db reset` wipes it)
+supabase stop
 ```
+
+Values for the local `.env`, taken from `supabase status`:
+
+| Variable | Local value |
+| --- | --- |
+| `DATABASE_URL` | `postgresql://postgres:postgres@127.0.0.1:54322/postgres` |
+| `DIRECT_URL` | `postgresql://postgres:postgres@127.0.0.1:54322/postgres` |
+| `SUPABASE_URL` | `http://127.0.0.1:54321` |
+| `SUPABASE_SERVICE_ROLE_KEY` | the `service_role key` (or `Secret`) printed by `supabase status` |
+| `REDIRECT_URL` | `http://localhost:3000/auth/callback` |
+
+Emails sent by Supabase Auth locally are caught by Mailpit at http://localhost:54324.
+
+Sign-in checks that the Supabase user exists in the `User` table by `google_id`. After you sign in
+locally for the first time, link your local auth user to a seeded user (or create one) in Studio.
 
 ### Environment Variables
 
@@ -313,18 +339,26 @@ http://localhost:3001/api
 
 ## Deployment
 
-### Docker
+Production runs on the OVH VPS in `/srv/stacks/community-api` and is served at
+`https://community-api.dokimos.my.id`. The container publishes no ports: a `cloudflared` container
+(stack `/srv/stacks/edge`) holds an outbound Cloudflare Tunnel, and Cloudflare routes the domain to
+`http://community-api:3000` over the shared Docker network `edge`. The database is the production
+Supabase project.
+
+Every push to `main` runs `.github/workflows/deploy.yml`: it builds and pushes the image to GHCR,
+then SSHes into the server, pulls the image and restarts the container (`prisma migrate deploy`
+runs on start, see `Dockerfile`).
+
+### Useful commands on the server
 
 ```bash
-docker build -t community-core-api .
-docker run -p 3001:3001 --env-file .env community-core-api
+cd /srv/stacks/community-api
+docker compose -f docker-compose.prod.yml logs -f api      # logs
+docker compose -f docker-compose.prod.yml pull api && \
+  docker compose -f docker-compose.prod.yml up -d api      # manual redeploy
 ```
 
-### Docker Compose
-
-```bash
-docker-compose up -d
-```
+The server's `.env` must set `PORT=3000` (the tunnel route points to port 3000).
 
 ### Production Checklist
 
