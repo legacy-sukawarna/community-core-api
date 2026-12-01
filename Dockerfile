@@ -4,12 +4,14 @@
 FROM node:22-alpine AS builder
 
 RUN apk add --no-cache openssl
-RUN npm install -g pnpm
+# Pin pnpm: newer releases fail the install on unapproved dependency build scripts
+RUN npm install -g pnpm@12.6.0
 
 WORKDIR /app
 
 COPY package.json pnpm-lock.yaml ./
-RUN pnpm install --frozen-lockfile
+# Dependency build scripts are not needed: Prisma Client is generated explicitly below
+RUN pnpm install --frozen-lockfile --ignore-scripts
 
 COPY . .
 
