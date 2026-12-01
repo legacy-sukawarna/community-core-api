@@ -1,0 +1,11 @@
+# Keep secrets and local clutter out of the Docker build context
+.env
+.env.*
+!.env.example
+node_modules
+dist
+.git
+.github
+coverage
+supabase
+*.tsbuildinfo
